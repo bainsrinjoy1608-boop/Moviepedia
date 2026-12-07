@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Moviepedia — Discover Across Platforms</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#141414] text-slate-100 min-h-screen font-sans">
+  <header class="sticky top-0 z-20 bg-[#141414]/95 backdrop-blur border-b border-white/10 px-6 py-4">
+    <div class="max-w-7xl mx-auto flex flex-col gap-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="text-2xl font-black tracking-wider text-red-600">MOVIEPEDIA</span>
+          <span class="text-xs text-zinc-400 hidden sm:inline">All Indian OTTs in One Place</span>
+        </div>
+        <button
+          id="watchlistFilterBtn"
+          class="self-start sm:self-auto bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-semibold px-3.5 py-1.5 rounded cursor-pointer"
+        >
+          Watchlist (<span id="watchlistCount">0</span>)
+        </button>
+      </div>
+
+      <div id="platformFilters" class="flex flex-wrap gap-2"></div>
+
+      <div class="flex flex-col sm:flex-row gap-3">
+        <select id="langSelect" class="bg-zinc-900 border border-zinc-700 rounded px-3 py-2 text-sm text-zinc-200">
+          <option value="">All Languages</option>
+          <option value="hi">Hindi</option>
+          <option value="ta">Tamil</option>
+          <option value="te">Telugu</option>
+          <option value="ml">Malayalam</option>
+          <option value="bn">Bengali</option>
+          <option value="en">English</option>
+        </select>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Search movies across JioHotstar, Zee5, SonyLIV, Netflix, Prime..."
+          class="bg-zinc-900 border border-zinc-700 rounded px-3 py-2 text-sm flex-1 focus:outline-none focus:border-red-500"
+        />
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6">
+    <div id="statusText" class="text-sm text-zinc-400 mb-4">Loading catalog...</div>
+    <div id="grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4"></div>
+  </main>
+
+  <div id="modal" class="fixed inset-0 z-30 hidden bg-black/80 backdrop-blur-xs overflow-y-auto items-start justify-center p-4 sm:py-10">
+    <div class="bg-[#181818] rounded-xl max-w-4xl w-full overflow-hidden shadow-2xl border border-white/10 relative">
+      <button
+        id="closeModal"
+        class="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-[#181818]/85 hover:bg-zinc-700 text-white flex items-center justify-center text-lg cursor-pointer"
+      >
+        ✕
+      </button>
+
+      <div class="relative w-full aspect-video max-h-[440px] bg-zinc-950 overflow-hidden">
+        <img id="modalBackdrop" src="" alt="" class="w-full h-full object-cover object-top" />
+        <iframe
+          id="modalTrailer"
+          src=""
+          title="Background Trailer"
+          allow="autoplay; encrypted-media"
+          class="hidden absolute inset-0 w-full h-full scale-110 pointer-events-none"
+        ></iframe>
+        <div class="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/35 to-black/20"></div>
+
+        <div class="absolute bottom-6 left-6 right-6 z-10 space-y-4">
+          <div id="modalTitleWrap">
+            <h2 id="modalTitle" class="text-3xl sm:text-4xl font-black text-white drop-shadow"></h2>
+          </div>
+          <div id="modalCtaRow" class="flex flex-wrap items-center gap-3"></div>
+        </div>
+      </div>
+
+      <div class="p-6 pt-2 grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="md:col-span-2 space-y-4">
+          <div id="modalMeta" class="flex flex-wrap items-center gap-2 text-xs font-medium text-zinc-300"></div>
+          <p id="modalOverview" class="text-sm text-zinc-200 leading-relaxed"></p>
+          <div id="modalAllPlatforms" class="pt-2 space-y-2"></div>
+        </div>
+
+        <div class="space-y-3 text-xs leading-relaxed">
+          <div>
+            <span class="text-zinc-500">Cast: </span>
+            <span id="modalCast" class="text-zinc-200"></span>
+          </div>
+          <div>
+            <span class="text-zinc-500">Genres: </span>
+            <span id="modalGenres" class="text-zinc-200"></span>
+          </div>
+          <div>
+            <span class="text-zinc-500">Original Language: </span>
+            <span id="modalLang" class="text-zinc-200 uppercase"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PLATFORMS = [
+      { id: '', label: 'All Indian OTTs' },
+      { id: '2336', label: 'JioHotstar' },
+      { id: '232', label: 'Zee5' },
+      { id: '237', label: 'Sony Liv' },
+      { id: '8', label: 'Netflix' },
+      { id: '119', label: 'Amazon Prime Video' },
+      { id: '309', label: 'Sun Nxt' },
+      { id: '315', label: 'Hoichoi' },
+      { id: '515|1898', label: 'MX Player' },
+    ];
+
+    const DIRECT_WATCH_LINKS = {
+      969681: {
+        'Netflix': 'https://www.netflix.com/watch/82647423',
+      },
+    };
+
+    function getProviderLink(providerName, movieTitle, movieId) {
+      if (DIRECT_WATCH_LINKS[movieId]?.[providerName]) {
+        return DIRECT_WATCH_LINKS[movieId][providerName];
+      }
+      const q = encodeURIComponent(movieTitle);
+      const searchUrls = {
+        'JioHotstar': `https://www.hotstar.com/in/explore?search_query=${q}`,
+        'Zee5': `https://www.zee5.com/search?q=${q}`,
+        'Sony Liv': `https://www.sonyliv.com/search?searchTerm=${q}`,
+        'Netflix': `https://www.netflix.com/search?q=${q}`,
+        'Amazon Prime Video': `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${q}`,
+        'Sun Nxt': `https://www.sunnxt.com/search?q=${q}`,
+        'Hoichoi': `https://www.hoichoi.tv/search?q=${q}`,
+        'MX Player': `https://www.mxplayer.in/search?q=${q}`,
+        'Amazon MX Player': `https://www.mxplayer.in/search?q=${q}`,
+      };
+      return searchUrls[providerName] || `https://www.google.com/search?q=${encodeURIComponent(`${movieTitle} watch online ${providerName} India`)}`;
+    }
+
+    let selectedProvider = '';
+    let showWatchlistOnly = false;
+
+    const grid = document.getElementById('grid');
+    const statusText = document.getElementById('statusText');
+    const modal = document.getElementById('modal');
+    const trailerIframe = document.getElementById('modalTrailer');
+
+    function getWatchlist() {
+      try {
+        return JSON.parse(localStorage.getItem('moviepedia_watchlist') || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function updateWatchlistBadge() {
+      document.getElementById('watchlistCount').textContent = getWatchlist().length;
+    }
+
+    function toggleWatchlist(movieId) {
+      const list = getWatchlist();
+      const idx = list.indexOf(movieId);
+      if (idx >= 0) list.splice(idx, 1);
+      else list.push(movieId);
+      localStorage.setItem('moviepedia_watchlist', JSON.stringify(list));
+      updateWatchlistBadge();
+      return list.includes(movieId);
+    }
+
+    function closeModal() {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      trailerIframe.src = '';
+      trailerIframe.classList.add('hidden');
+    }
+
+    const filtersEl = document.getElementById('platformFilters');
+    PLATFORMS.forEach((p) => {
+      const btn = document.createElement('button');
+      btn.textContent = p.label;
+      btn.dataset.id = p.id;
+      btn.className =
+        'px-3.5 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ' +
+        (p.id === selectedProvider && !showWatchlistOnly
+          ? 'bg-white text-black border-white'
+          : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-400');
+
+      btn.addEventListener('click', () => {
+        showWatchlistOnly = false;
+        selectedProvider = p.id;
+        refreshFilterStyles();
+        fetchMovies();
+      });
+      filtersEl.appendChild(btn);
+    });
+
+    function refreshFilterStyles() {
+      document.querySelectorAll('#platformFilters button').forEach((b) => {
+        const active = !showWatchlistOnly && b.dataset.id === selectedProvider;
+        b.className =
+          'px-3.5 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ' +
+          (active
+            ? 'bg-white text-black border-white'
+            : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-zinc-400');
+      });
+    }
+
+    function renderMovieCards(movies) {
+      grid.innerHTML = '';
+      movies.forEach((movie) => {
+        const card = document.createElement('div');
+        card.className =
+          'bg-zinc-900 rounded-md overflow-hidden hover:scale-105 transition-transform duration-200 cursor-pointer';
+        const posterUrl = movie.poster_path
+          ? `https://image.tmdb.org/t/p/w342${movie.poster_path}`
+          : 'https://via.placeholder.com/342x513?text=No+Poster';
+
+        card.innerHTML = `
+          <div class="relative aspect-[2/3] overflow-hidden">
+            <img src="${posterUrl}" alt="${movie.title}" class="w-full h-full object-cover" />
+          </div>
+          <div class="p-2.5">
+            <h3 class="text-xs font-semibold text-white truncate">${movie.title}</h3>
+            <div class="mt-1 flex items-center justify-between text-[11px] text-zinc-400">
+              <span>${movie.release_date ? movie.release_date.slice(0, 4) : 'N/A'}</span>
+              <span class="text-emerald-400 font-semibold">★ ${movie.vote_average ? movie.vote_average.toFixed(1) : '—'}</span>
+            </div>
+          </div>
+        `;
+        card.addEventListener('click', () => openNetflixModal(movie.id));
+        grid.appendChild(card);
+      });
+    }
+
+    async function fetchMovies() {
+      if (showWatchlistOnly) {
+        const ids = getWatchlist();
+        statusText.textContent = `Watchlist (${ids.length} saved)`;
+        if (!ids.length) {
+          grid.innerHTML = '<p class="text-zinc-400 text-sm col-span-full">Your watchlist is empty. Click + on any title modal to save it.</p>';
+          return;
+        }
+        const details = await Promise.all(
+          ids.map((id) => fetch(`/api/movie/${encodeURIComponent(id)}`).then((r) => r.json()))
+        );
+        renderMovieCards(details.filter((m) => m && m.id));
+        return;
+      }
+
+      const lang = document.getElementById('langSelect').value;
+      const query = document.getElementById('searchInput').value.trim();
+
+      statusText.textContent = 'Loading catalog...';
+      grid.innerHTML = '';
+
+      const params = new URLSearchParams({
+        query,
+        lang,
+        provider: selectedProvider,
+      });
+
+      try {
+        const res = await fetch(`/api/movies?${params.toString()}`);
+        const data = await res.json();
+        const movies = data.results || [];
+        statusText.textContent = `Showing ${movies.length} titles`;
+        renderMovieCards(movies);
+      } catch {
+        statusText.textContent = 'Error loading catalog from server.';
+      }
+    }
+
+    async function openNetflixModal(movieId) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      trailerIframe.src = '';
+      trailerIframe.classList.add('hidden');
+      document.getElementById('modalTitleWrap').innerHTML =
+        '<h2 class="text-2xl font-bold text-zinc-400">Loading...</h2>';
+      document.getElementById('modalCtaRow').innerHTML = '';
+      document.getElementById('modalOverview').textContent = '';
+
+      try {
+        const res = await fetch(`/api/movie/${encodeURIComponent(movieId)}`);
+        const movie = await res.json();
+
+        const backdropPath = movie.backdrop_path || movie.poster_path;
+        document.getElementById('modalBackdrop').src = backdropPath
+          ? `https://image.tmdb.org/t/p/w1280${backdropPath}`
+          : '';
+
+        const videos = movie.videos?.results || [];
+        const trailer =
+          videos.find((v) => v.site === 'YouTube' && v.type === 'Trailer') ||
+          videos.find((v) => v.site === 'YouTube' && v.type === 'Teaser') ||
+          videos.find((v) => v.site === 'YouTube');
+
+        if (trailer) {
+          trailerIframe.src = `https://www.youtube.com/embed/${trailer.key}?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&loop=1&playlist=${trailer.key}`;
+          trailerIframe.classList.remove('hidden');
+        }
+
+        const logo = movie.images?.logos?.[0];
+        const titleWrap = document.getElementById('modalTitleWrap');
+        if (logo) {
+          titleWrap.innerHTML = `<img src="https://image.tmdb.org/t/p/w500${logo.file_path}" alt="${movie.title}" class="max-h-24 object-contain drop-shadow-lg" />`;
+        } else {
+          titleWrap.innerHTML = `<h2 class="text-3xl sm:text-4xl font-black text-white drop-shadow">${movie.title}</h2>`;
+        }
+
+        const year = movie.release_date ? movie.release_date.slice(0, 4) : '';
+        const hours = movie.runtime ? Math.floor(movie.runtime / 60) : 0;
+        const mins = movie.runtime ? movie.runtime % 60 : 0;
+        const runtimeStr = movie.runtime ? `${hours}h ${mins}m` : '';
+
+        document.getElementById('modalMeta').innerHTML = `
+          ${year ? `<span>${year}</span>` : ''}
+          ${runtimeStr ? `<span>${runtimeStr}</span>` : ''}
+          <span class="border border-zinc-500 px-1.5 py-0.5 text-[10px] rounded">HD</span>
+          ${movie.vote_average ? `<span class="text-emerald-400 font-semibold">★ ${movie.vote_average.toFixed(1)} TMDB</span>` : ''}
+        `;
+
+        document.getElementById('modalOverview').textContent =
+          movie.overview || 'No summary available.';
+        const castList = (movie.credits?.cast || []).slice(0, 4).map((c) => c.name).join(', ');
+        document.getElementById('modalCast').textContent = castList || 'N/A';
+        const genreList = (movie.genres || []).map((g) => g.name).join(', ');
+        document.getElementById('modalGenres').textContent = genreList || 'N/A';
+        document.getElementById('modalLang').textContent = movie.original_language || 'N/A';
+
+        const inData = movie['watch/providers']?.results?.IN;
+        const primaryList = inData?.flatrate || inData?.free || inData?.ads || inData?.rent || [];
+        const ctaRow = document.getElementById('modalCtaRow');
+        const allPlatformsEl = document.getElementById('modalAllPlatforms');
+        const isSaved = getWatchlist().includes(movie.id);
+
+        const playUrl =
+          primaryList.length > 0
+            ? getProviderLink(primaryList[0].provider_name, movie.title, movie.id)
+            : getProviderLink('OTT', movie.title, movie.id);
+
+        const playBtnHtml =
+          primaryList.length > 0
+            ? `<a href="${playUrl}" target="_blank" rel="noopener noreferrer"
+                  class="inline-flex items-center gap-2 bg-white hover:bg-zinc-200 text-black font-bold text-sm px-5 py-2.5 rounded transition">
+                 <span>▶</span>
+                 <span>Play Now on ${primaryList[0].provider_name}</span>
+               </a>`
+            : `<a href="${playUrl}" target="_blank" rel="noopener noreferrer"
+                  class="inline-flex items-center gap-2 bg-white hover:bg-zinc-200 text-black font-bold text-sm px-5 py-2.5 rounded transition">
+                 <span>▶</span>
+                 <span>Find Where to Watch</span>
+               </a>`;
+
+        const watchlistBtnHtml = `
+          <button id="modalWatchlistBtn" type="button"
+            class="w-10 h-10 rounded-full border-2 border-zinc-400 hover:border-white bg-zinc-900/70 text-white flex items-center justify-center text-lg font-bold transition cursor-pointer"
+            title="${isSaved ? 'Remove from Watchlist' : 'Add to Watchlist'}">
+            ${isSaved ? '✓' : '+'}
+          </button>
+        `;
+
+        ctaRow.innerHTML = playBtnHtml + watchlistBtnHtml;
+
+        document.getElementById('modalWatchlistBtn').addEventListener('click', (e) => {
+          const nowSaved = toggleWatchlist(movie.id);
+          e.currentTarget.textContent = nowSaved ? '✓' : '+';
+          if (showWatchlistOnly) fetchMovies();
+        });
+
+        if (primaryList.length > 1) {
+          allPlatformsEl.innerHTML = `
+            <div class="text-xs text-zinc-400">Also available on:</div>
+            <div class="flex flex-wrap gap-2">
+              ${primaryList
+                .slice(1)
+                .map(
+                  (p) => `
+                <a href="${getProviderLink(p.provider_name, movie.title, movie.id)}" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded text-xs text-white transition">
+                  <img src="https://image.tmdb.org/t/p/w45${p.logo_path}" class="w-4 h-4 rounded" />
+                  <span>${p.provider_name}</span>
+                </a>`
+                )
+                .join('')}
+            </div>
+          `;
+        } else {
+          allPlatformsEl.innerHTML = '';
+        }
+      } catch {
+        document.getElementById('modalOverview').textContent = 'Failed to load title details.';
+      }
+    }
+
+    document.getElementById('watchlistFilterBtn').addEventListener('click', () => {
+      showWatchlistOnly = !showWatchlistOnly;
+      refreshFilterStyles();
+      fetchMovies();
+    });
+    document.getElementById('langSelect').addEventListener('change', fetchMovies);
+    document.getElementById('searchInput').addEventListener('input', () => {
+      clearTimeout(window._searchTimer);
+      window._searchTimer = setTimeout(fetchMovies, 350);
+    });
+    document.getElementById('closeModal').addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    updateWatchlistBadge();
+    fetchMovies();
+  </script>
+</body>
+</html>
